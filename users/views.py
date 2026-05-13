@@ -1,12 +1,25 @@
+from http import HTTPStatus
+
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
 
-from team_finder.constants import USERS_PER_PAGE
+from team_finder.constants import (
+    FILTER_FAVORITE_AUTHORS,
+    FILTER_MY_PROJECT_PARTICIPANTS,
+    FILTER_MY_PROJECTS_LIKED_BY,
+    FILTER_PARTICIPATED_PROJECT_AUTHORS,
+    USERS_PER_PAGE,
+)
 from team_finder.services import paginate_queryset
 
-from .forms import (EditProfileForm, LoginForm, PasswordChangeUserForm,
-                    RegisterForm)
+from .forms import (
+    EditProfileForm,
+    LoginForm,
+    PasswordChangeUserForm,
+    RegisterForm,
+)
 from .models import User
 from .services import get_ordered_users
 
@@ -15,13 +28,7 @@ def register_view(request):
     form = RegisterForm(request.POST or None)
 
     if form.is_valid():
-        User.objects.create_user(
-            email=form.cleaned_data["email"],
-            name=form.cleaned_data["name"],
-            surname=form.cleaned_data["surname"],
-            password=form.cleaned_data["password"],
-        )
-
+        form.save()
         return redirect("users:login")
 
     return render(request, "users/register.html", {"form": form})
@@ -43,7 +50,13 @@ def logout_view(request):
 
 
 def user_detail(request, user_id):
-    profile_user = get_object_or_404(User, pk=user_id)
+    profile_user = User.objects.filter(pk=user_id).first()
+
+    if profile_user is None:
+        return JsonResponse(
+            {"status": "error", "message": "User not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     return render(
         request,
@@ -71,11 +84,15 @@ def edit_profile(request):
 
 @login_required
 def change_password(request):
-    form = PasswordChangeUserForm(user=request.user, data=request.POST or None)
+    form = PasswordChangeUserForm(
+        user=request.user,
+        data=request.POST or None,
+    )
 
     if form.is_valid():
         user = form.save()
         update_session_auth_hash(request, user)
+
         return redirect("users:detail", user_id=request.user.pk)
 
     return render(request, "users/change_password.html", {"form": form})
@@ -88,22 +105,22 @@ def users_list(request):
     if request.user.is_authenticated and active_filter:
         current_user = request.user
 
-        if active_filter == "favorite_authors":
+        if active_filter == FILTER_FAVORITE_AUTHORS:
             participants = User.objects.filter(
                 owned_projects__interested_users=current_user
             ).distinct()
 
-        elif active_filter == "participated_project_authors":
+        elif active_filter == FILTER_PARTICIPATED_PROJECT_AUTHORS:
             participants = User.objects.filter(
                 owned_projects__participants=current_user
             ).distinct()
 
-        elif active_filter == "my_projects_liked_by":
+        elif active_filter == FILTER_MY_PROJECTS_LIKED_BY:
             participants = User.objects.filter(
                 favorites__owner=current_user
             ).distinct()
 
-        elif active_filter == "my_project_participants":
+        elif active_filter == FILTER_MY_PROJECT_PARTICIPANTS:
             participants = User.objects.filter(
                 participated_projects__owner=current_user
             ).distinct()

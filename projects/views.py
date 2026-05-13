@@ -2,11 +2,10 @@ from http import HTTPStatus
 
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from team_finder.services import paginate_queryset
-
 from .forms import ProjectForm
 from .models import Project
 from .services import get_projects_queryset
@@ -31,7 +30,13 @@ def project_list(request):
 
 
 def project_detail(request, project_id):
-    project = get_object_or_404(get_projects_queryset(), pk=project_id)
+    project = get_projects_queryset().filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {"status": "error", "message": "Project not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     return render(
         request,
@@ -60,7 +65,14 @@ def favorite_projects(request):
 @login_required
 @require_POST
 def toggle_favorite(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {"status": "error", "message": "Project not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
+
     favorited = request.user.favorites.filter(pk=project.pk).exists()
 
     if favorited:
@@ -79,7 +91,14 @@ def toggle_favorite(request, project_id):
 @login_required
 @require_POST
 def toggle_participate(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {"status": "error", "message": "Project not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
+
     participated = project.participants.filter(pk=request.user.pk).exists()
 
     if participated:
@@ -98,10 +117,19 @@ def toggle_participate(request, project_id):
 @login_required
 @require_POST
 def complete_project(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {"status": "error", "message": "Project not found"},
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if project.owner != request.user and not request.user.is_staff:
-        return JsonResponse({"status": "error"}, status=HTTPStatus.FORBIDDEN)
+        return JsonResponse(
+            {"status": "error"},
+            status=HTTPStatus.FORBIDDEN,
+        )
 
     project.status = Project.STATUS_CLOSED
     project.save(update_fields=["status"])
@@ -138,7 +166,10 @@ def create_project(request):
 
 @login_required
 def edit_project(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return redirect("projects:list")
 
     if project.owner != request.user and not request.user.is_staff:
         return redirect("projects:detail", project_id=project.pk)

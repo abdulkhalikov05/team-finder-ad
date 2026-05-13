@@ -1,18 +1,15 @@
-from io import BytesIO
-
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
-from django.core.files.base import ContentFile
 from django.db import models
-from PIL import Image, ImageDraw, ImageFont
 
-from team_finder.constants import (AVATAR_BACKGROUND_COLOR, AVATAR_FONT_SIZE,
-                                   AVATAR_SIZE, AVATAR_TEXT_ANCHOR,
-                                   AVATAR_TEXT_COLOR, AVATAR_VERTICAL_OFFSET,
-                                   USER_ABOUT_MAX_LENGTH, USER_NAME_MAX_LENGTH,
-                                   USER_PHONE_MAX_LENGTH,
-                                   USER_SURNAME_MAX_LENGTH)
+from team_finder.constants import (
+    USER_ABOUT_MAX_LENGTH,
+    USER_NAME_MAX_LENGTH,
+    USER_PHONE_MAX_LENGTH,
+    USER_SURNAME_MAX_LENGTH,
+)
 
 from .managers import UserManager
+from .utils import generate_avatar
 
 
 class User(AbstractBaseUser, PermissionsMixin):
@@ -57,39 +54,6 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def save(self, *args, **kwargs):
         if not self.avatar:
-            self.avatar = self.generate_avatar()
+            self.avatar = generate_avatar(self.name, self.email)
+
         super().save(*args, **kwargs)
-
-    def generate_avatar(self):
-        image = Image.new(
-            "RGB",
-            (AVATAR_SIZE, AVATAR_SIZE),
-            AVATAR_BACKGROUND_COLOR,
-        )
-
-        draw = ImageDraw.Draw(image)
-
-        letter = self.name[0].upper() if self.name else "U"
-
-        try:
-            font = ImageFont.truetype("arial.ttf", AVATAR_FONT_SIZE)
-        except Exception:
-            font = ImageFont.load_default()
-
-        bbox = draw.textbbox(AVATAR_TEXT_ANCHOR, letter, font=font)
-        text_width = bbox[2] - bbox[0]
-        text_height = bbox[3] - bbox[1]
-
-        position = (
-            (AVATAR_SIZE - text_width) / 2,
-            (AVATAR_SIZE - text_height) / 2 - AVATAR_VERTICAL_OFFSET,
-        )
-
-        draw.text(position, letter, fill=AVATAR_TEXT_COLOR, font=font)
-
-        buffer = BytesIO()
-        image.save(buffer, format="PNG")
-
-        filename = f"avatar_{self.email.replace('@', '_')}.png"
-
-        return ContentFile(buffer.getvalue(), name=filename)
